@@ -135,6 +135,29 @@ export default function FeedList() {
     }
   }
 
+  function handleFacebookShare(e: React.MouseEvent, item: RSSItem) {
+    e.stopPropagation();
+    const url = encodeURIComponent(item.link || window.location.href);
+    const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+    window.open(facebookUrl, '_blank', 'width=600,height=400');
+  }
+
+  function handleTwitterShare(e: React.MouseEvent, item: RSSItem) {
+    e.stopPropagation();
+    const url = encodeURIComponent(item.link || window.location.href);
+    const text = encodeURIComponent(item.title);
+    const twitterUrl = `https://twitter.com/intent/tweet?url=${url}&text=${text}`;
+    window.open(twitterUrl, '_blank', 'width=600,height=400');
+  }
+
+  function handleEmailShare(e: React.MouseEvent, item: RSSItem) {
+    e.stopPropagation();
+    const subject = encodeURIComponent(item.title);
+    const body = encodeURIComponent(`Check out this article: ${item.title}\n\n${item.link || window.location.href}`);
+    const emailUrl = `mailto:?subject=${subject}&body=${body}`;
+    window.location.href = emailUrl;
+  }
+
   return (
     <div className="feed-list-container">
       <header className="header">
@@ -204,13 +227,41 @@ export default function FeedList() {
                   )}
                 </div>
 
-                <button
-                  className={`bookmark-btn ${bookmarkedItems.has(item.id) ? 'bookmarked' : ''}`}
-                  onClick={(e) => handleBookmarkToggle(e, item.id)}
-                  aria-label={bookmarkedItems.has(item.id) ? 'Remove bookmark' : 'Add bookmark'}
-                >
-                  {bookmarkedItems.has(item.id) ? '★' : '☆'}
-                </button>
+                <div className="item-actions">
+                  <div className="social-buttons">
+                    <button
+                      onClick={(e) => handleFacebookShare(e, item)}
+                      className="social-btn facebook-btn"
+                      aria-label="Share on Facebook"
+                      title="Share on Facebook"
+                    >
+                      📘
+                    </button>
+                    <button
+                      onClick={(e) => handleTwitterShare(e, item)}
+                      className="social-btn twitter-btn"
+                      aria-label="Share on Twitter"
+                      title="Share on Twitter"
+                    >
+                      🐦
+                    </button>
+                    <button
+                      onClick={(e) => handleEmailShare(e, item)}
+                      className="social-btn email-btn"
+                      aria-label="Share via Email"
+                      title="Share via Email"
+                    >
+                      📧
+                    </button>
+                  </div>
+                  <button
+                    className={`bookmark-btn ${bookmarkedItems.has(item.id) ? 'bookmarked' : ''}`}
+                    onClick={(e) => handleBookmarkToggle(e, item.id)}
+                    aria-label={bookmarkedItems.has(item.id) ? 'Remove bookmark' : 'Add bookmark'}
+                  >
+                    {bookmarkedItems.has(item.id) ? '★' : '☆'}
+                  </button>
+                </div>
               </article>
             ))}
           </div>

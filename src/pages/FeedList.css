@@ -174,9 +174,6 @@
 }
 
 .bookmark-btn {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
   background: white;
   border: 2px solid #e5e7eb;
   border-radius: 0.5rem;
@@ -201,6 +198,71 @@
   color: #f59e0b;
   border-color: #fbbf24;
   background: #fffbeb;
+}
+
+.item-actions {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.social-buttons {
+  display: flex;
+  gap: 0.375rem;
+  opacity: 0;
+  transition: opacity 0.2s;
+  margin-top: 0.75rem;
+  justify-content: flex-end;
+}
+
+.item-card:hover .social-buttons {
+  opacity: 1;
+}
+
+.social-btn {
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 0.75rem;
+}
+
+.facebook-btn {
+  background: #1877f2;
+}
+
+.facebook-btn:hover {
+  background: #166fe5;
+  transform: scale(1.1);
+}
+
+.twitter-btn {
+  background: #1da1f2;
+}
+
+.twitter-btn:hover {
+  background: #1a91da;
+  transform: scale(1.1);
+}
+
+.email-btn {
+  background: #6b7280;
+}
+
+.email-btn:hover {
+  background: #4b5563;
+  transform: scale(1.1);
 }
 
 /* Tablet styles */
@@ -234,9 +296,13 @@
     height: 200px;
   }
 
-  .bookmark-btn {
+  .item-actions {
     top: 0.75rem;
     right: 0.75rem;
+  }
+
+  .social-buttons {
+    opacity: 1; /* Always show on tablet/mobile */
   }
 }
 
@@ -260,6 +326,12 @@
 
   .item-thumbnail {
     height: 180px;
+  }
+
+  .social-btn {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 0.625rem;
   }
 
   .bookmark-btn {
