@@ -13,16 +13,16 @@ const DEFAULT_FEEDS = [
 const CUSTOM_FEEDS_KEY = 'rss-reader-custom-feeds';
 
 export default function FeedList() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, _] = useSearchParams();
   const navigate = useNavigate();
 
   const [items, setItems] = useState<RSSItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
   const [feedTitle, setFeedTitle] = useState('');
   const [bookmarkedItems, setBookmarkedItems] = useState<Set<string>>(new Set());
-  const [selectedFeed, setSelectedFeed] = useState(searchParams.get('feed') || DEFAULT_FEEDS[0].url);
+  const [selectedFeeds, setSelectedFeeds] = useState<string[]>([searchParams.get('feed') || DEFAULT_FEEDS[0].url]);
   const [currentAbortController, setCurrentAbortController] = useState<AbortController | null>(null);
+  const [showMultiSelect, setShowMultiSelect] = useState(false);
   const [customFeeds, setCustomFeeds] = useState<Array<{name: string, url: string}>>([]);
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedName, setNewFeedName] = useState('');
@@ -30,9 +30,12 @@ export default function FeedList() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [feedToDelete, setFeedToDelete] = useState<string | null>(null);
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    loadFeed(selectedFeed);
-  }, [selectedFeed]);
+    loadFeeds(selectedFeeds);
+  }, [selectedFeeds]);
 
   useEffect(() => {
     // Load custom feeds from localStorage
@@ -41,6 +44,21 @@ export default function FeedList() {
       setCustomFeeds(JSON.parse(stored));
     }
   }, []);
+
+  useEffect(() => {
+    // Close multiselect dropdown when clicking outside
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.multiselect-container')) {
+        setShowMultiSelect(false);
+      }
+    }
+
+    if (showMultiSelect) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showMultiSelect]);
 
   const allFeeds = [...DEFAULT_FEEDS, ...customFeeds];
 
@@ -70,11 +88,12 @@ export default function FeedList() {
     setCustomFeeds(updatedFeeds);
     localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
 
-    // If the removed feed was selected, switch to default
-    if (selectedFeed === feedToDelete) {
-      setSelectedFeed(DEFAULT_FEEDS[0].url);
-      setSearchParams({ feed: DEFAULT_FEEDS[0].url });
-    }
+    // If the removed feed was selected, remove it from selection
+    setSelectedFeeds(prev => {
+      const filtered = prev.filter(url => url !== feedToDelete);
+      // If no feeds left, select the first default feed
+      return filtered.length > 0 ? filtered : [DEFAULT_FEEDS[0].url];
+    });
 
     setShowDeleteModal(false);
     setFeedToDelete(null);
@@ -85,80 +104,126 @@ export default function FeedList() {
     setFeedToDelete(null);
   }
 
-  async function loadFeed(url: string) {
+  async function loadFeeds(urls: string[]) {
+    if (urls.length === 0) return;
+
     // Cancel any existing request
     if (currentAbortController) {
       currentAbortController.abort();
     }
-    
+
     // Create new abort controller for this request
     const abortController = new AbortController();
     setCurrentAbortController(abortController);
-    
+
     setLoading(true);
     setError(null);
-    
-    const startTime = Date.now();
-    const maxRetryTime = 60000; // 1 minute
-    let attempt = 0;
-    const maxAttempts = 10;
-    
-    while (Date.now() - startTime < maxRetryTime && attempt < maxAttempts) {
+
+    try {
+      // Load all selected feeds in parallel
+      const feedPromises = urls.map(url => loadSingleFeed(url, abortController.signal));
+      const results = await Promise.allSettled(feedPromises);
+
       // Check if request was cancelled
       if (abortController.signal.aborted) {
         return;
       }
-      
-      try {
-        const feed = await parseRSSFeed(url, abortController.signal);
-        
-        // Check again if request was cancelled after the fetch
-        if (abortController.signal.aborted) {
-          return;
-        }
-        
-        setFeedTitle(feed.title);
-        setItems(feed.items);
 
-        // Update bookmarked items state
-        const bookmarked = new Set<string>();
-        feed.items.forEach(item => {
-          if (isBookmarked(item.id)) {
-            bookmarked.add(item.id);
-          }
-        });
-        setBookmarkedItems(bookmarked);
-        
+      // Combine all successful feeds
+      const allItems: RSSItem[] = [];
+      const feedNames: string[] = [];
+
+      results.forEach((result, _) => {
+        if (result.status === 'fulfilled') {
+          allItems.push(...result.value.items);
+          feedNames.push(result.value.title);
+        }
+      });
+
+      // Sort by date (newest first)
+      allItems.sort((a, b) => {
+        const dateA = a.pubDate ? new Date(a.pubDate).getTime() : 0;
+        const dateB = b.pubDate ? new Date(b.pubDate).getTime() : 0;
+        return dateB - dateA;
+      });
+
+      setFeedTitle(urls.length === 1 ? feedNames[0] : `${feedNames.length} feeds`);
+      setItems(allItems);
+
+      // Update bookmarked items state
+      const bookmarked = new Set<string>();
+      allItems.forEach(item => {
+        if (isBookmarked(item.id)) {
+          bookmarked.add(item.id);
+        }
+      });
+      setBookmarkedItems(bookmarked);
+
+      setLoading(false);
+      setCurrentAbortController(null);
+    } catch (err) {
+      if (!abortController.signal.aborted) {
+        setError(err instanceof Error ? err.message : 'Failed to load feeds');
         setLoading(false);
         setCurrentAbortController(null);
-        return; // Success, exit the retry loop
+      }
+    }
+  }
+
+  async function loadSingleFeed(url: string, signal: AbortSignal) {
+    const startTime = Date.now();
+    const maxRetryTime = 60000; // 1 minute
+    let attempt = 0;
+    const maxAttempts = 10;
+
+    while (Date.now() - startTime < maxRetryTime && attempt < maxAttempts) {
+      // Check if request was cancelled
+      if (signal.aborted) {
+        throw new Error('Request cancelled');
+      }
+
+      try {
+        const feed = await parseRSSFeed(url, signal);
+
+        // Check again if request was cancelled after the fetch
+        if (signal.aborted) {
+          throw new Error('Request cancelled');
+        }
+
+        return feed; // Success, exit the retry loop
       } catch (err) {
         // If request was cancelled, don't retry
-        if (abortController.signal.aborted) {
-          return;
+        if (signal.aborted) {
+          throw err;
         }
-        
+
         attempt++;
         const elapsed = Date.now() - startTime;
-        
-        // If we've tried for at least a minute or hit max attempts, show error
+
+        // If we've tried for at least a minute or hit max attempts, throw error
         if (elapsed >= maxRetryTime || attempt >= maxAttempts) {
-          setError(err instanceof Error ? err.message : 'Failed to load feed after multiple attempts');
-          setLoading(false);
-          setCurrentAbortController(null);
-          return;
+          throw new Error(err instanceof Error ? err.message : 'Failed to load feed after multiple attempts');
         }
-        
+
         // Exponential backoff: wait 1s, 2s, 4s, 8s, etc. (max 10s)
         const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
+
+    throw new Error('Failed to load feed');
   }
 
-  function handleFeedChange(url: string) {
-    setSelectedFeed(url);
-    setSearchParams({ feed: url });
+  function toggleFeedSelection(url: string) {
+    setSelectedFeeds(prev => {
+      if (prev.includes(url)) {
+        // Don't allow deselecting if it's the only one selected
+        if (prev.length === 1) return prev;
+        return prev.filter(f => f !== url);
+      } else {
+        return [...prev, url];
+      }
+    });
   }
 
   function handleBookmarkToggle(e: React.MouseEvent, itemId: string) {
@@ -222,26 +287,40 @@ export default function FeedList() {
       <header className="header">
         <h1>RSS Reader</h1>
         <div className="feed-selector">
-          {customFeeds.some(f => f.url === selectedFeed) && (
+          {selectedFeeds.length === 1 && customFeeds.some(f => f.url === selectedFeeds[0]) && (
             <button
-              onClick={() => handleDeleteClick(selectedFeed)}
+              onClick={() => handleDeleteClick(selectedFeeds[0])}
               className="remove-feed-btn"
               title="Remove this feed"
             >
               🗑️
             </button>
           )}
-          <select
-            value={selectedFeed}
-            onChange={(e) => handleFeedChange(e.target.value)}
-            className="feed-dropdown"
-          >
-            {allFeeds.map(feed => (
-              <option key={feed.url} value={feed.url}>
-                {feed.name}
-              </option>
-            ))}
-          </select>
+          <div className="multiselect-container">
+            <button
+              className="multiselect-trigger"
+              onClick={() => setShowMultiSelect(!showMultiSelect)}
+            >
+              {selectedFeeds.length === 1
+                ? allFeeds.find(f => f.url === selectedFeeds[0])?.name
+                : `${selectedFeeds.length} feeds selected`}
+              <span className="dropdown-arrow">{showMultiSelect ? '▲' : '▼'}</span>
+            </button>
+            {showMultiSelect && (
+              <div className="multiselect-dropdown">
+                {allFeeds.map(feed => (
+                  <label key={feed.url} className="multiselect-option">
+                    <input
+                      type="checkbox"
+                      checked={selectedFeeds.includes(feed.url)}
+                      onChange={() => toggleFeedSelection(feed.url)}
+                    />
+                    <span>{feed.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             onClick={() => setShowAddFeed(!showAddFeed)}
             className="add-feed-btn"
@@ -293,7 +372,7 @@ export default function FeedList() {
       {error && (
         <div className="error">
           <p>Error: {error}</p>
-          <button onClick={() => loadFeed(selectedFeed)}>Retry</button>
+          <button onClick={() => loadFeeds(selectedFeeds)}>Retry</button>
         </div>
       )}
 
