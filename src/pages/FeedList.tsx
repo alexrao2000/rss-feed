@@ -213,6 +213,7 @@ export default function FeedList() {
             {allFeeds.map(feed => (
               <option key={feed.url} value={feed.url}>
                 {feed.name}
+                {customFeeds.some(f => f.url === feed.url) && ' 🗑️'}
               </option>
             ))}
           </select>
@@ -223,25 +224,16 @@ export default function FeedList() {
           >
             {showAddFeed ? '✕' : '+'}
           </button>
+          {customFeeds.some(f => f.url === selectedFeed) && (
+            <button
+              onClick={() => removeCustomFeed(selectedFeed)}
+              className="remove-feed-btn"
+              title="Remove this feed"
+            >
+              🗑️
+            </button>
+          )}
         </div>
-        
-        {customFeeds.length > 0 && (
-          <div className="custom-feeds-list">
-            <h4>Your Feeds:</h4>
-            {customFeeds.map(feed => (
-              <div key={feed.url} className="custom-feed-item">
-                <span>{feed.name}</span>
-                <button
-                  onClick={() => removeCustomFeed(feed.url)}
-                  className="remove-feed-btn"
-                  title="Remove this feed"
-                >
-                  🗑️
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
       </header>
 
       {showAddFeed && (
@@ -280,7 +272,7 @@ export default function FeedList() {
         </div>
       )}
 
-      {loading && <div className="loading">Loading feed...</div>}
+      {loading && <div className="loading">Loading feed... (This may take a while)</div>}
 
       {error && (
         <div className="error">

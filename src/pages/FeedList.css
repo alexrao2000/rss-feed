@@ -252,6 +252,7 @@
   cursor: pointer;
   transition: all 0.2s;
   position: relative;
+  min-height: 200px;
 }
 
 .item-card:hover {
@@ -450,6 +451,7 @@
   .item-card {
     flex-direction: column;
     padding: 1rem;
+    min-height: 180px;
   }
 
   .item-thumbnail {
