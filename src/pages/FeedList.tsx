@@ -6,7 +6,7 @@ import './FeedList.css';
 
 const DEFAULT_FEEDS = [
   { name: 'Backchannel', url: 'https://medium.com/feed/backchannel' },
-  { name: 'Techcrunch', url: 'https://techcrunch.com/startups/feed/' },
+  { name: 'TechCrunch', url: 'https://techcrunch.com/startups/feed/' },
   { name: 'The Economist', url: 'https://medium.com/feed/the-economist' }
 ];
 
