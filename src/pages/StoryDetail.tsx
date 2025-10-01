@@ -44,6 +44,29 @@ export default function StoryDetail() {
     return { __html: html };
   }
 
+  function handleFacebookShare() {
+    if (!item) return;
+    const url = encodeURIComponent(item.link || window.location.href);
+    const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+    window.open(facebookUrl, '_blank', 'width=600,height=400');
+  }
+
+  function handleTwitterShare() {
+    if (!item) return;
+    const url = encodeURIComponent(item.link || window.location.href);
+    const text = encodeURIComponent(item.title);
+    const twitterUrl = `https://twitter.com/intent/tweet?url=${url}&text=${text}`;
+    window.open(twitterUrl, '_blank', 'width=600,height=400');
+  }
+
+  function handleEmailShare() {
+    if (!item) return;
+    const subject = encodeURIComponent(item.title);
+    const body = encodeURIComponent(`Check out this article: ${item.title}\n\n${item.link || window.location.href}`);
+    const emailUrl = `mailto:?subject=${subject}&body=${body}`;
+    window.location.href = emailUrl;
+  }
+
   if (!item) {
     return (
       <div className="story-detail-container">
@@ -102,6 +125,33 @@ export default function StoryDetail() {
           className="story-content"
           dangerouslySetInnerHTML={createMarkup(item.content)}
         />
+
+        <div className="social-sharing">
+          <h3>Share this article</h3>
+          <div className="social-buttons">
+            <button
+              onClick={handleFacebookShare}
+              className="social-btn facebook-btn"
+              aria-label="Share on Facebook"
+            >
+              📘 Facebook
+            </button>
+            <button
+              onClick={handleTwitterShare}
+              className="social-btn twitter-btn"
+              aria-label="Share on Twitter"
+            >
+              🐦 Tweet
+            </button>
+            <button
+              onClick={handleEmailShare}
+              className="social-btn email-btn"
+              aria-label="Share via Email"
+            >
+              📧 Email
+            </button>
+          </div>
+        </div>
 
         {item.link && (
           <div className="story-footer">

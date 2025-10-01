@@ -207,6 +207,69 @@
   color: inherit;
 }
 
+.social-sharing {
+  margin: 2rem 0;
+  padding: 1.5rem;
+  background: #f9fafb;
+  border-radius: 0.75rem;
+  border: 1px solid #e5e7eb;
+}
+
+.social-sharing h3 {
+  margin: 0 0 1rem 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.social-buttons {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.social-btn {
+  padding: 0.75rem 1.25rem;
+  border: none;
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: white;
+}
+
+.facebook-btn {
+  background: #1877f2;
+}
+
+.facebook-btn:hover {
+  background: #166fe5;
+  transform: translateY(-1px);
+}
+
+.twitter-btn {
+  background: #1da1f2;
+}
+
+.twitter-btn:hover {
+  background: #1a91da;
+  transform: translateY(-1px);
+}
+
+.email-btn {
+  background: #6b7280;
+}
+
+.email-btn:hover {
+  background: #4b5563;
+  transform: translateY(-1px);
+}
+
 .story-footer {
   margin-top: 3rem;
   padding-top: 2rem;
@@ -275,6 +338,15 @@
   .story-thumbnail {
     max-height: 300px;
   }
+
+  .social-buttons {
+    flex-direction: column;
+  }
+
+  .social-btn {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 /* Mobile styles */
@@ -321,5 +393,18 @@
 
   .story-thumbnail {
     max-height: 250px;
+  }
+
+  .social-sharing {
+    padding: 1rem;
+  }
+
+  .social-sharing h3 {
+    font-size: 1rem;
+  }
+
+  .social-btn {
+    font-size: 0.875rem;
+    padding: 0.625rem 1rem;
   }
 }
