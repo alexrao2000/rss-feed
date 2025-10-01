@@ -205,6 +205,15 @@ export default function FeedList() {
       <header className="header">
         <h1>RSS Reader</h1>
         <div className="feed-selector">
+          {customFeeds.some(f => f.url === selectedFeed) && (
+            <button
+              onClick={() => removeCustomFeed(selectedFeed)}
+              className="remove-feed-btn"
+              title="Remove this feed"
+            >
+              🗑️
+            </button>
+          )}
           <select
             value={selectedFeed}
             onChange={(e) => handleFeedChange(e.target.value)}
@@ -213,7 +222,6 @@ export default function FeedList() {
             {allFeeds.map(feed => (
               <option key={feed.url} value={feed.url}>
                 {feed.name}
-                {customFeeds.some(f => f.url === feed.url) && ' 🗑️'}
               </option>
             ))}
           </select>
@@ -224,15 +232,6 @@ export default function FeedList() {
           >
             {showAddFeed ? '✕' : '+'}
           </button>
-          {customFeeds.some(f => f.url === selectedFeed) && (
-            <button
-              onClick={() => removeCustomFeed(selectedFeed)}
-              className="remove-feed-btn"
-              title="Remove this feed"
-            >
-              🗑️
-            </button>
-          )}
         </div>
       </header>
 
