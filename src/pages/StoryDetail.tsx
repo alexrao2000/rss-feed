@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
-import { RSSItem } from '../utils/rssParser';
+import { type RSSItem } from '../utils/rssParser';
 import { toggleBookmark, isBookmarked } from '../utils/bookmarks';
 import './StoryDetail.css';
 
