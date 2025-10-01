@@ -28,23 +28,44 @@ export default function FeedList() {
   async function loadFeed(url: string) {
     setLoading(true);
     setError(null);
-    try {
-      const feed = await parseRSSFeed(url);
-      setFeedTitle(feed.title);
-      setItems(feed.items);
+    
+    const startTime = Date.now();
+    const maxRetryTime = 60000; // 1 minute
+    let attempt = 0;
+    const maxAttempts = 10;
+    
+    while (Date.now() - startTime < maxRetryTime && attempt < maxAttempts) {
+      try {
+        const feed = await parseRSSFeed(url);
+        setFeedTitle(feed.title);
+        setItems(feed.items);
 
-      // Update bookmarked items state
-      const bookmarked = new Set<string>();
-      feed.items.forEach(item => {
-        if (isBookmarked(item.id)) {
-          bookmarked.add(item.id);
+        // Update bookmarked items state
+        const bookmarked = new Set<string>();
+        feed.items.forEach(item => {
+          if (isBookmarked(item.id)) {
+            bookmarked.add(item.id);
+          }
+        });
+        setBookmarkedItems(bookmarked);
+        
+        setLoading(false);
+        return; // Success, exit the retry loop
+      } catch (err) {
+        attempt++;
+        const elapsed = Date.now() - startTime;
+        
+        // If we've tried for at least a minute or hit max attempts, show error
+        if (elapsed >= maxRetryTime || attempt >= maxAttempts) {
+          setError(err instanceof Error ? err.message : 'Failed to load feed after multiple attempts');
+          setLoading(false);
+          return;
         }
-      });
-      setBookmarkedItems(bookmarked);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load feed');
-    } finally {
-      setLoading(false);
+        
+        // Exponential backoff: wait 1s, 2s, 4s, 8s, etc. (max 10s)
+        const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
     }
   }
 
