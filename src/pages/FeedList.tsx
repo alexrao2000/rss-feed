@@ -27,6 +27,8 @@ export default function FeedList() {
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedName, setNewFeedName] = useState('');
   const [newFeedUrl, setNewFeedUrl] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [feedToDelete, setFeedToDelete] = useState<string | null>(null);
 
   useEffect(() => {
     loadFeed(selectedFeed);
@@ -56,16 +58,31 @@ export default function FeedList() {
     setShowAddFeed(false);
   }
 
-  function removeCustomFeed(feedUrl: string) {
-    const updatedFeeds = customFeeds.filter(feed => feed.url !== feedUrl);
+  function handleDeleteClick(feedUrl: string) {
+    setFeedToDelete(feedUrl);
+    setShowDeleteModal(true);
+  }
+
+  function confirmDeleteFeed() {
+    if (!feedToDelete) return;
+
+    const updatedFeeds = customFeeds.filter(feed => feed.url !== feedToDelete);
     setCustomFeeds(updatedFeeds);
     localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
-    
+
     // If the removed feed was selected, switch to default
-    if (selectedFeed === feedUrl) {
+    if (selectedFeed === feedToDelete) {
       setSelectedFeed(DEFAULT_FEEDS[0].url);
       setSearchParams({ feed: DEFAULT_FEEDS[0].url });
     }
+
+    setShowDeleteModal(false);
+    setFeedToDelete(null);
+  }
+
+  function cancelDelete() {
+    setShowDeleteModal(false);
+    setFeedToDelete(null);
   }
 
   async function loadFeed(url: string) {
@@ -207,7 +224,7 @@ export default function FeedList() {
         <div className="feed-selector">
           {customFeeds.some(f => f.url === selectedFeed) && (
             <button
-              onClick={() => removeCustomFeed(selectedFeed)}
+              onClick={() => handleDeleteClick(selectedFeed)}
               className="remove-feed-btn"
               title="Remove this feed"
             >
@@ -360,6 +377,23 @@ export default function FeedList() {
             ))}
           </div>
         </>
+      )}
+
+      {showDeleteModal && (
+        <div className="modal-overlay" onClick={cancelDelete}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Feed</h3>
+            <p>Are you sure you want to delete this feed?</p>
+            <div className="modal-actions">
+              <button onClick={confirmDeleteFeed} className="confirm-btn">
+                Delete
+              </button>
+              <button onClick={cancelDelete} className="cancel-btn">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
