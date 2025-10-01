@@ -20,19 +20,24 @@ export default function FeedList() {
   const [feedTitle, setFeedTitle] = useState('');
   const [bookmarkedItems, setBookmarkedItems] = useState<Set<string>>(new Set());
   const [selectedFeed, setSelectedFeed] = useState(searchParams.get('feed') || DEFAULT_FEEDS[0].url);
-  const [currentRequestId, setCurrentRequestId] = useState(0);
+  const [currentAbortController, setCurrentAbortController] = useState<AbortController | null>(null);
 
   useEffect(() => {
     loadFeed(selectedFeed);
   }, [selectedFeed]);
 
   async function loadFeed(url: string) {
+    // Cancel any existing request
+    if (currentAbortController) {
+      currentAbortController.abort();
+    }
+    
+    // Create new abort controller for this request
+    const abortController = new AbortController();
+    setCurrentAbortController(abortController);
+    
     setLoading(true);
     setError(null);
-    
-    // Generate a unique request ID for this load operation
-    const requestId = Date.now();
-    setCurrentRequestId(requestId);
     
     const startTime = Date.now();
     const maxRetryTime = 60000; // 1 minute
@@ -40,37 +45,48 @@ export default function FeedList() {
     const maxAttempts = 10;
     
     while (Date.now() - startTime < maxRetryTime && attempt < maxAttempts) {
+      // Check if request was cancelled
+      if (abortController.signal.aborted) {
+        return;
+      }
+      
       try {
-        const feed = await parseRSSFeed(url);
+        const feed = await parseRSSFeed(url, abortController.signal);
         
-        // Only update state if this is still the current request
-        if (currentRequestId === requestId) {
-          setFeedTitle(feed.title);
-          setItems(feed.items);
-
-          // Update bookmarked items state
-          const bookmarked = new Set<string>();
-          feed.items.forEach(item => {
-            if (isBookmarked(item.id)) {
-              bookmarked.add(item.id);
-            }
-          });
-          setBookmarkedItems(bookmarked);
-          
-          setLoading(false);
+        // Check again if request was cancelled after the fetch
+        if (abortController.signal.aborted) {
+          return;
         }
+        
+        setFeedTitle(feed.title);
+        setItems(feed.items);
+
+        // Update bookmarked items state
+        const bookmarked = new Set<string>();
+        feed.items.forEach(item => {
+          if (isBookmarked(item.id)) {
+            bookmarked.add(item.id);
+          }
+        });
+        setBookmarkedItems(bookmarked);
+        
+        setLoading(false);
+        setCurrentAbortController(null);
         return; // Success, exit the retry loop
       } catch (err) {
+        // If request was cancelled, don't retry
+        if (abortController.signal.aborted) {
+          return;
+        }
+        
         attempt++;
         const elapsed = Date.now() - startTime;
         
         // If we've tried for at least a minute or hit max attempts, show error
         if (elapsed >= maxRetryTime || attempt >= maxAttempts) {
-          // Only update error state if this is still the current request
-          if (currentRequestId === requestId) {
-            setError(err instanceof Error ? err.message : 'Failed to load feed after multiple attempts');
-            setLoading(false);
-          }
+          setError(err instanceof Error ? err.message : 'Failed to load feed after multiple attempts');
+          setLoading(false);
+          setCurrentAbortController(null);
           return;
         }
         

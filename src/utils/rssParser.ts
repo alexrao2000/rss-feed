@@ -17,11 +17,11 @@ export interface RSSFeed {
   items: RSSItem[];
 }
 
-export async function parseRSSFeed(url: string): Promise<RSSFeed> {
+export async function parseRSSFeed(url: string, signal?: AbortSignal): Promise<RSSFeed> {
   // Use a CORS proxy for fetching RSS feeds
   const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
 
-  const response = await fetch(proxyUrl);
+  const response = await fetch(proxyUrl, { signal });
   const xmlText = await response.text();
 
   const parser = new DOMParser();
