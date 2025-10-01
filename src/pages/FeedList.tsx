@@ -28,7 +28,6 @@ export default function FeedList() {
   const [items, setItems] = useState<RSSItem[]>([]);
   const [feedTitle, setFeedTitle] = useState('');
   const [bookmarkedItems, setBookmarkedItems] = useState<Set<string>>(new Set());
-  const [currentAbortController, setCurrentAbortController] = useState<AbortController | null>(null);
   const [showMultiSelect, setShowMultiSelect] = useState(false);
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedName, setNewFeedName] = useState('');
@@ -38,6 +37,10 @@ export default function FeedList() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Feed loading queue management
+  const [feedCache, setFeedCache] = useState<Map<string, { items: RSSItem[], title: string }>>(new Map());
+  const [activeRequests, setActiveRequests] = useState<Map<string, AbortController>>(new Map());
 
   // Initialize selected feeds from URL or default
   useEffect(() => {
@@ -122,34 +125,20 @@ export default function FeedList() {
   async function loadFeeds(urls: string[]) {
     if (urls.length === 0) return;
 
-    // Cancel any existing request
-    if (currentAbortController) {
-      currentAbortController.abort();
-    }
-
-    // Create new abort controller for this request
-    const abortController = new AbortController();
-    setCurrentAbortController(abortController);
-
     setLoading(true);
     setError(null);
 
     try {
-      // Load all selected feeds in parallel
-      const feedPromises = urls.map(url => loadSingleFeed(url, abortController.signal));
+      // Load feeds with caching and queue management
+      const feedPromises = urls.map(url => loadFeedWithCache(url));
       const results = await Promise.allSettled(feedPromises);
-
-      // Check if request was cancelled
-      if (abortController.signal.aborted) {
-        return;
-      }
 
       // Combine all successful feeds
       const allItems: RSSItem[] = [];
       const feedNames: string[] = [];
 
-      results.forEach((result, _) => {
-        if (result.status === 'fulfilled') {
+      results.forEach((result) => {
+        if (result.status === 'fulfilled' && result.value) {
           allItems.push(...result.value.items);
           feedNames.push(result.value.title);
         }
@@ -175,13 +164,64 @@ export default function FeedList() {
       setBookmarkedItems(bookmarked);
 
       setLoading(false);
-      setCurrentAbortController(null);
     } catch (err) {
-      if (!abortController.signal.aborted) {
-        setError(err instanceof Error ? err.message : 'Failed to load feeds');
-        setLoading(false);
-        setCurrentAbortController(null);
+      setError(err instanceof Error ? err.message : 'Failed to load feeds');
+      setLoading(false);
+    }
+  }
+
+  async function loadFeedWithCache(url: string) {
+    // Check cache first
+    if (feedCache.has(url)) {
+      return feedCache.get(url)!;
+    }
+
+    // Check if already loading
+    if (activeRequests.has(url)) {
+      // Wait for existing request to complete
+      const controller = activeRequests.get(url)!;
+      try {
+        await new Promise((resolve, reject) => {
+          controller.signal.addEventListener('abort', () => {
+            if (feedCache.has(url)) {
+              resolve(feedCache.get(url));
+            } else {
+              reject(new Error('Request aborted'));
+            }
+          });
+        });
+        return feedCache.get(url);
+      } catch {
+        // If aborted or error, fall through to fetch again
       }
+    }
+
+    // Create new request
+    const controller = new AbortController();
+    setActiveRequests(prev => new Map(prev).set(url, controller));
+
+    try {
+      const feed = await loadSingleFeed(url, controller.signal);
+
+      // Cache the result
+      setFeedCache(prev => new Map(prev).set(url, feed));
+
+      // Remove from active requests
+      setActiveRequests(prev => {
+        const next = new Map(prev);
+        next.delete(url);
+        return next;
+      });
+
+      return feed;
+    } catch (err) {
+      // Remove from active requests on error
+      setActiveRequests(prev => {
+        const next = new Map(prev);
+        next.delete(url);
+        return next;
+      });
+      throw err;
     }
   }
 
