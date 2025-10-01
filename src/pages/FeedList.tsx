@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSelector, useDispatch } from 'react-redux';
 import { parseRSSFeed, type RSSItem } from '../utils/rssParser';
 import { toggleBookmark, isBookmarked } from '../utils/bookmarks';
+import type { RootState } from '../store';
+import { addCustomFeed as addCustomFeedAction, removeCustomFeed as removeCustomFeedAction, setSelectedFeeds, toggleFeedSelection as toggleFeedSelectionAction } from '../store/feedsSlice';
+import { logout } from '../store/userSlice';
+import Login from '../components/Login';
 import './FeedList.css';
 
 const DEFAULT_FEEDS = [
@@ -10,20 +15,21 @@ const DEFAULT_FEEDS = [
   { name: 'The Economist', url: 'https://medium.com/feed/the-economist' }
 ];
 
-const CUSTOM_FEEDS_KEY = 'rss-reader-custom-feeds';
-
 export default function FeedList() {
   const [searchParams, _] = useSearchParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+
+  // Redux state
+  const customFeeds = useSelector((state: RootState) => state.feeds.customFeeds);
+  const selectedFeeds = useSelector((state: RootState) => state.feeds.selectedFeeds);
+  const userProfile = useSelector((state: RootState) => state.user.profile);
 
   const [items, setItems] = useState<RSSItem[]>([]);
-
   const [feedTitle, setFeedTitle] = useState('');
   const [bookmarkedItems, setBookmarkedItems] = useState<Set<string>>(new Set());
-  const [selectedFeeds, setSelectedFeeds] = useState<string[]>([searchParams.get('feed') || DEFAULT_FEEDS[0].url]);
   const [currentAbortController, setCurrentAbortController] = useState<AbortController | null>(null);
   const [showMultiSelect, setShowMultiSelect] = useState(false);
-  const [customFeeds, setCustomFeeds] = useState<Array<{name: string, url: string}>>([]);
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [newFeedName, setNewFeedName] = useState('');
   const [newFeedUrl, setNewFeedUrl] = useState('');
@@ -33,17 +39,19 @@ export default function FeedList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Initialize selected feeds from URL or default
   useEffect(() => {
-    loadFeeds(selectedFeeds);
-  }, [selectedFeeds]);
-
-  useEffect(() => {
-    // Load custom feeds from localStorage
-    const stored = localStorage.getItem(CUSTOM_FEEDS_KEY);
-    if (stored) {
-      setCustomFeeds(JSON.parse(stored));
+    if (selectedFeeds.length === 0) {
+      const feedFromUrl = searchParams.get('feed');
+      dispatch(setSelectedFeeds([feedFromUrl || DEFAULT_FEEDS[0].url]));
     }
   }, []);
+
+  useEffect(() => {
+    if (selectedFeeds.length > 0) {
+      loadFeeds(selectedFeeds);
+    }
+  }, [selectedFeeds]);
 
   useEffect(() => {
     // Close multiselect dropdown when clicking outside
@@ -64,12 +72,10 @@ export default function FeedList() {
 
   function addCustomFeed() {
     if (!newFeedName.trim() || !newFeedUrl.trim()) return;
-    
+
     const newFeed = { name: newFeedName.trim(), url: newFeedUrl.trim() };
-    const updatedFeeds = [...customFeeds, newFeed];
-    setCustomFeeds(updatedFeeds);
-    localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
-    
+    dispatch(addCustomFeedAction(newFeed));
+
     // Clear form and hide it
     setNewFeedName('');
     setNewFeedUrl('');
@@ -89,18 +95,20 @@ export default function FeedList() {
 
     if (isCustomFeed) {
       // Remove from custom feeds
-      const updatedFeeds = customFeeds.filter(feed => feed.url !== feedToDelete);
-      setCustomFeeds(updatedFeeds);
-      localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
+      dispatch(removeCustomFeedAction(feedToDelete));
     }
 
     // If the removed feed was selected, remove it from selection
-    setSelectedFeeds(prev => {
-      const filtered = prev.filter(url => url !== feedToDelete);
-      // If no feeds left, select the first available feed
-      const remainingFeeds = allFeeds.filter(f => f.url !== feedToDelete);
-      return filtered.length > 0 ? filtered : remainingFeeds.length > 0 ? [remainingFeeds[0].url] : [];
-    });
+    const filtered = selectedFeeds.filter(url => url !== feedToDelete);
+    const allFeedsAfterDelete = allFeeds.filter(f => f.url !== feedToDelete);
+
+    if (filtered.length > 0) {
+      dispatch(setSelectedFeeds(filtered));
+    } else if (allFeedsAfterDelete.length > 0) {
+      dispatch(setSelectedFeeds([allFeedsAfterDelete[0].url]));
+    } else {
+      dispatch(setSelectedFeeds([]));
+    }
 
     setShowDeleteModal(false);
     setFeedToDelete(null);
@@ -222,15 +230,7 @@ export default function FeedList() {
   }
 
   function toggleFeedSelection(url: string) {
-    setSelectedFeeds(prev => {
-      if (prev.includes(url)) {
-        // Don't allow deselecting if it's the only one selected
-        if (prev.length === 1) return prev;
-        return prev.filter(f => f !== url);
-      } else {
-        return [...prev, url];
-      }
-    });
+    dispatch(toggleFeedSelectionAction(url));
   }
 
   function handleBookmarkToggle(e: React.MouseEvent, itemId: string) {
@@ -289,11 +289,18 @@ export default function FeedList() {
     window.location.href = emailUrl;
   }
 
+  function handleLogout() {
+    dispatch(logout());
+  }
+
   return (
     <div className="feed-list-container">
       <header className="header">
-        <h1>RSS Reader</h1>
-        <div className="feed-selector">
+        <div className="header-left">
+          <h1>RSS Reader</h1>
+        </div>
+        <div className="header-center">
+          <div className="feed-selector">
           <div className="multiselect-container">
             <button
               className="multiselect-trigger"
@@ -331,13 +338,25 @@ export default function FeedList() {
               </div>
             )}
           </div>
-          <button
-            onClick={() => setShowAddFeed(!showAddFeed)}
-            className="add-feed-btn"
-            title="Add custom RSS feed"
-          >
-            {showAddFeed ? '✕' : '+'}
-          </button>
+            <button
+              onClick={() => setShowAddFeed(!showAddFeed)}
+              className="add-feed-btn"
+              title="Add custom RSS feed"
+            >
+              {showAddFeed ? '✕' : '+'}
+            </button>
+          </div>
+        </div>
+        <div className="header-right">
+          {userProfile ? (
+            <div className="user-profile">
+              <img src={userProfile.picture} alt={userProfile.name} className="user-avatar" />
+              <span className="user-name">{userProfile.name}</span>
+              <button onClick={handleLogout} className="logout-btn">Logout</button>
+            </div>
+          ) : (
+            <Login inline />
+          )}
         </div>
       </header>
 
