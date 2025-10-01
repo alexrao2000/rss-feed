@@ -84,15 +84,22 @@ export default function FeedList() {
   function confirmDeleteFeed() {
     if (!feedToDelete) return;
 
-    const updatedFeeds = customFeeds.filter(feed => feed.url !== feedToDelete);
-    setCustomFeeds(updatedFeeds);
-    localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
+    // Check if it's a custom feed
+    const isCustomFeed = customFeeds.some(f => f.url === feedToDelete);
+
+    if (isCustomFeed) {
+      // Remove from custom feeds
+      const updatedFeeds = customFeeds.filter(feed => feed.url !== feedToDelete);
+      setCustomFeeds(updatedFeeds);
+      localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
+    }
 
     // If the removed feed was selected, remove it from selection
     setSelectedFeeds(prev => {
       const filtered = prev.filter(url => url !== feedToDelete);
-      // If no feeds left, select the first default feed
-      return filtered.length > 0 ? filtered : [DEFAULT_FEEDS[0].url];
+      // If no feeds left, select the first available feed
+      const remainingFeeds = allFeeds.filter(f => f.url !== feedToDelete);
+      return filtered.length > 0 ? filtered : remainingFeeds.length > 0 ? [remainingFeeds[0].url] : [];
     });
 
     setShowDeleteModal(false);
@@ -287,15 +294,6 @@ export default function FeedList() {
       <header className="header">
         <h1>RSS Reader</h1>
         <div className="feed-selector">
-          {selectedFeeds.length === 1 && customFeeds.some(f => f.url === selectedFeeds[0]) && (
-            <button
-              onClick={() => handleDeleteClick(selectedFeeds[0])}
-              className="remove-feed-btn"
-              title="Remove this feed"
-            >
-              🗑️
-            </button>
-          )}
           <div className="multiselect-container">
             <button
               className="multiselect-trigger"
@@ -309,14 +307,26 @@ export default function FeedList() {
             {showMultiSelect && (
               <div className="multiselect-dropdown">
                 {allFeeds.map(feed => (
-                  <label key={feed.url} className="multiselect-option">
-                    <input
-                      type="checkbox"
-                      checked={selectedFeeds.includes(feed.url)}
-                      onChange={() => toggleFeedSelection(feed.url)}
-                    />
-                    <span>{feed.name}</span>
-                  </label>
+                  <div key={feed.url} className="multiselect-option">
+                    <label className="multiselect-option-label">
+                      <input
+                        type="checkbox"
+                        checked={selectedFeeds.includes(feed.url)}
+                        onChange={() => toggleFeedSelection(feed.url)}
+                      />
+                      <span>{feed.name}</span>
+                    </label>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteClick(feed.url);
+                      }}
+                      className="delete-feed-icon"
+                      title="Delete this feed"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 ))}
               </div>
             )}

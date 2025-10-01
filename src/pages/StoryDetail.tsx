@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useNavigate, useLocation} from 'react-router-dom';
 import { type RSSItem } from '../utils/rssParser';
 import { toggleBookmark, isBookmarked } from '../utils/bookmarks';
 import './StoryDetail.css';
@@ -7,9 +7,8 @@ import './StoryDetail.css';
 export default function StoryDetail() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { id } = useParams<{ id: string }>();
 
-  const [item, setItem] = useState<RSSItem | null>(location.state?.item || null);
+  const [item, _] = useState<RSSItem | null>(location.state?.item || null);
   const [bookmarked, setBookmarked] = useState(false);
 
   useEffect(() => {
