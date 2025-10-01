@@ -10,6 +10,8 @@ const DEFAULT_FEEDS = [
   { name: 'The Economist', url: 'https://medium.com/feed/the-economist' }
 ];
 
+const CUSTOM_FEEDS_KEY = 'rss-reader-custom-feeds';
+
 export default function FeedList() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -21,10 +23,50 @@ export default function FeedList() {
   const [bookmarkedItems, setBookmarkedItems] = useState<Set<string>>(new Set());
   const [selectedFeed, setSelectedFeed] = useState(searchParams.get('feed') || DEFAULT_FEEDS[0].url);
   const [currentAbortController, setCurrentAbortController] = useState<AbortController | null>(null);
+  const [customFeeds, setCustomFeeds] = useState<Array<{name: string, url: string}>>([]);
+  const [showAddFeed, setShowAddFeed] = useState(false);
+  const [newFeedName, setNewFeedName] = useState('');
+  const [newFeedUrl, setNewFeedUrl] = useState('');
 
   useEffect(() => {
     loadFeed(selectedFeed);
   }, [selectedFeed]);
+
+  useEffect(() => {
+    // Load custom feeds from localStorage
+    const stored = localStorage.getItem(CUSTOM_FEEDS_KEY);
+    if (stored) {
+      setCustomFeeds(JSON.parse(stored));
+    }
+  }, []);
+
+  const allFeeds = [...DEFAULT_FEEDS, ...customFeeds];
+
+  function addCustomFeed() {
+    if (!newFeedName.trim() || !newFeedUrl.trim()) return;
+    
+    const newFeed = { name: newFeedName.trim(), url: newFeedUrl.trim() };
+    const updatedFeeds = [...customFeeds, newFeed];
+    setCustomFeeds(updatedFeeds);
+    localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
+    
+    // Clear form and hide it
+    setNewFeedName('');
+    setNewFeedUrl('');
+    setShowAddFeed(false);
+  }
+
+  function removeCustomFeed(feedUrl: string) {
+    const updatedFeeds = customFeeds.filter(feed => feed.url !== feedUrl);
+    setCustomFeeds(updatedFeeds);
+    localStorage.setItem(CUSTOM_FEEDS_KEY, JSON.stringify(updatedFeeds));
+    
+    // If the removed feed was selected, switch to default
+    if (selectedFeed === feedUrl) {
+      setSelectedFeed(DEFAULT_FEEDS[0].url);
+      setSearchParams({ feed: DEFAULT_FEEDS[0].url });
+    }
+  }
 
   async function loadFeed(url: string) {
     // Cancel any existing request
@@ -168,14 +210,75 @@ export default function FeedList() {
             onChange={(e) => handleFeedChange(e.target.value)}
             className="feed-dropdown"
           >
-            {DEFAULT_FEEDS.map(feed => (
+            {allFeeds.map(feed => (
               <option key={feed.url} value={feed.url}>
                 {feed.name}
               </option>
             ))}
           </select>
+          <button
+            onClick={() => setShowAddFeed(!showAddFeed)}
+            className="add-feed-btn"
+            title="Add custom RSS feed"
+          >
+            {showAddFeed ? '✕' : '+'}
+          </button>
         </div>
+        
+        {customFeeds.length > 0 && (
+          <div className="custom-feeds-list">
+            <h4>Your Feeds:</h4>
+            {customFeeds.map(feed => (
+              <div key={feed.url} className="custom-feed-item">
+                <span>{feed.name}</span>
+                <button
+                  onClick={() => removeCustomFeed(feed.url)}
+                  className="remove-feed-btn"
+                  title="Remove this feed"
+                >
+                  🗑️
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </header>
+
+      {showAddFeed && (
+        <div className="add-feed-form">
+          <h3>Add Custom RSS Feed</h3>
+          <div className="form-group">
+            <label htmlFor="feed-name">Feed Name:</label>
+            <input
+              id="feed-name"
+              type="text"
+              value={newFeedName}
+              onChange={(e) => setNewFeedName(e.target.value)}
+              placeholder="e.g., My Blog"
+              className="form-input"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="feed-url">RSS URL:</label>
+            <input
+              id="feed-url"
+              type="url"
+              value={newFeedUrl}
+              onChange={(e) => setNewFeedUrl(e.target.value)}
+              placeholder="https://example.com/feed.xml"
+              className="form-input"
+            />
+          </div>
+          <div className="form-actions">
+            <button onClick={addCustomFeed} className="add-btn" disabled={!newFeedName.trim() || !newFeedUrl.trim()}>
+              Add Feed
+            </button>
+            <button onClick={() => setShowAddFeed(false)} className="cancel-btn">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {loading && <div className="loading">Loading feed...</div>}
 
